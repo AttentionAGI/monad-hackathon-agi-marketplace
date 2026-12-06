@@ -1,8 +1,9 @@
-// Attention on the web: signed-out shell (Continue with Apple / Google), AI consent, then Home · Chat · Artifacts + Account.
+// Attention on the web: signed-out shell (Continue with Apple / Google), AI consent, then Home · Chat · Agents · Artifacts + Account.
 import { request, session, onUnauthorized, setTransport, explain } from './api.js';
 import { signInWithApple, signInWithGoogle, googleButton, mountGoogleButton, googleAvailable, askConsent, preloadApple, CONSENT_VERSION } from './auth.js';
 import { initChat, mountChat, resetChat } from './chat.js';
 import { renderHome, renderArtifacts, openAccount, initials } from './views.js';
+import { renderAgents } from './agents.js';
 import { h, icon, legalLinks, toast } from './ui.js';
 
 const root = document.getElementById('root');
@@ -101,7 +102,7 @@ function renderSignedOut(message) {
       h('div', { class: 'so-card' },
         h('img', { class: 'so-logo', src: '/assets/logo.png', alt: '', width: '64', height: '64' }),
         h('h1', { text: 'Attention' }),
-        h('p', { class: 'so-lede', text: 'Your AI that remembers your day and gets things done — always with your approval.' }),
+        h('p', { class: 'so-lede', text: 'One place to talk to all your agents. They do the work; you approve.' }),
         btn,
         gSlot,
         err,
@@ -122,7 +123,7 @@ function renderShell() {
   root.replaceChildren(h('div', { class: 'app' },
     h('header', { class: 'topbar' },
       h('a', { class: 'brand', href: '#/chat', 'aria-label': 'Attention' }, h('img', { src: '/assets/logo.png', alt: '', width: '28', height: '28' })),
-      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tab('home', 'Home'), tab('chat', 'Chat'), tab('artifacts', 'Artifacts')),
+      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tab('home', 'Home'), tab('chat', 'Chat'), tab('agents', 'Agents'), tab('artifacts', 'Artifacts')),
       avatar),
     view));
 }
@@ -130,11 +131,12 @@ function renderShell() {
 function route() {
   if (!shell || !me) return;
   const [, section = 'chat', a, b] = (location.hash || '#/chat').split('/');
-  const name = ['home', 'chat', 'artifacts'].includes(section) ? section : 'chat';
+  const name = ['home', 'chat', 'agents', 'artifacts'].includes(section) ? section : 'chat';
   document.querySelectorAll('.tab').forEach(t => { if (t.dataset.tab === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
   shell.view.dataset.view = name;
   if (name === 'chat') mountChat(shell.view, a ? decodeURIComponent(a) : null);
   else if (name === 'home') renderHome(shell.view, { recId: a === 'rec' && b ? decodeURIComponent(b) : null, navigate });
+  else if (name === 'agents') renderAgents(shell.view);
   else renderArtifacts(shell.view);
   if (name !== 'chat') shell.view.scrollTop = 0;
   document.title = name === 'chat' ? 'Attention' : `${name[0].toUpperCase()}${name.slice(1)} · Attention`;
@@ -143,6 +145,7 @@ function route() {
 function navigate(target) {
   if (['account', 'subscription', 'connections'].includes(target)) return account(target === 'connections' ? 'connections' : target === 'subscription' ? 'plan' : null);
   if (target === 'chat') { location.hash = '#/chat'; return; }
+  if (target === 'agents' || String(target).startsWith('agents:')) { location.hash = '#/agents'; return; }
   if (target === 'second_you' || target === 'home') { location.hash = '#/home'; return; }
   location.hash = '#/chat';
 }

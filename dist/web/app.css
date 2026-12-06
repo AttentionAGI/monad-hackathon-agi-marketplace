@@ -461,3 +461,47 @@ dialog.dialog.cloud-browser { width: min(460px, calc(100vw - 16px)) }
 .cb-frame { width: 100%; max-height: calc(100dvh - 240px); object-fit: contain; border-radius: 14px; border: 1px solid var(--stroke); cursor: pointer; background: #000; user-select: none; touch-action: none }
 .cb-row { display: flex; gap: 6px; align-items: center }
 .cb-input { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--stroke); background: rgba(255,255,255,.08); color: var(--text); font: inherit }
+
+/* ---------- Agents (marketplace + your agents) ---------- */
+.ok-text { color: var(--ok); font-weight: 600 }
+.ag-stack { display: flex; flex-direction: column; gap: 16px }
+.ag-icon { flex: none; display: inline-grid; place-items: center; overflow: hidden; border-radius: 12px; color: #fff; font-weight: 700; font-size: 18px; border: 1px solid var(--stroke) }
+.ag-icon img { width: 100%; height: 100%; object-fit: cover; display: block }
+.ag-badge { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; vertical-align: 2px; background: var(--card-strong); color: var(--muted) }
+.ag-badge.ok { background: rgba(126,226,184,.16); color: var(--ok) }
+.ag-row { flex-wrap: wrap }
+.ag-actions { display: flex; align-items: center; gap: 6px }
+.ag-group + .ag-group { margin-top: 18px }
+.ag-group-title { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: .4px; text-transform: uppercase; color: var(--faint) }
+.ag-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px }
+.ag-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; text-align: left; background: var(--card); border: 1px solid var(--stroke); transition: background .15s, transform .12s }
+.ag-card:hover { background: var(--card-strong) }
+.ag-card:active { transform: scale(.99) }
+.ag-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px }
+.ag-chev { color: var(--faint); width: 16px; height: 16px }
+.ag-dialog { max-width: 520px }
+.ag-connect { display: flex; flex-direction: column; gap: 16px }
+.ag-connect-head { display: flex; gap: 14px; align-items: flex-start }
+.ag-connect-head p { margin: 0 0 4px }
+.ag-steps { display: flex; flex-direction: column; gap: 14px }
+.ag-step { display: flex; gap: 12px; align-items: flex-start }
+.ag-step-n { flex: none; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--card-strong); font-size: 13px; font-weight: 700 }
+.ag-step-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px }
+.ag-step-main p { margin: 0 }
+.ag-step-title { font-size: 16px; font-weight: 600 }
+.ag-step-main .btn { align-self: flex-start }
+.ag-input { width: 100%; min-height: 42px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--stroke); background: rgba(255,255,255,.08); color: var(--text); font: inherit; font-size: 15px }
+.ag-input:focus { outline: 2px solid var(--logo-blue); outline-offset: 1px }
+.ag-link { resize: none; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5 }
+.ag-field { display: flex; flex-direction: column; gap: 6px; margin-top: 10px }
+.ag-check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin-top: 10px }
+.ag-more summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted) }
+.ag-seg { display: grid; grid-template-columns: 1fr 1fr; padding: 3px; border-radius: 12px; background: var(--card) }
+.ag-seg button { min-height: 34px; border-radius: 9px; font-size: 14px; color: var(--muted) }
+.ag-seg button[aria-checked="true"] { background: var(--card-strong); color: var(--text); font-weight: 600 }
+.ag-row-btns { display: flex; gap: 8px; margin: 10px 0 14px; flex-wrap: wrap }
+.ag-reply, .ag-secret { padding: 12px 14px; border-radius: 14px; background: var(--card) }
+.ag-reply p, .ag-secret p { margin: 0 0 4px }
+.ag-secret code { font-size: 12px; word-break: break-all }
+.ag-quote { padding: 10px 12px; border-radius: 12px; background: var(--card); font-size: 13px; user-select: all }
+@media (max-width: 560px) { .ag-actions { width: 100%; justify-content: flex-end } }
