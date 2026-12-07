@@ -2,6 +2,7 @@
 // Same flows as the iOS Agent tab: paste a key, link inside the agent's own app (one-time MCP link), or your own server.
 import { request, explain, API_BASE } from './api.js';
 import { h, icon, modal, confirmDialog, toast, timeAgo, safeHttpUrl } from './ui.js';
+import { computersPanel } from './computers.js';
 
 const loading = () => h('div', { class: 'skeleton', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'));
 const INBOX_APPS = ['muse', 'grokbot'];
@@ -33,7 +34,7 @@ export function renderAgents(container) {
   const page = h('div', { class: 'page' },
     h('header', { class: 'page-head' }, h('h1', { text: 'Agents' }),
       h('p', { class: 'muted', text: 'Bring the agents you already use. Talk to any of them in Chat or on your Nano: say “Grok, …” or “Muse, …”, or just ask and Attention picks the right one.' })),
-    h('div', { class: 'ag-stack' }, mine, market));
+    h('div', { class: 'ag-stack' }, mine, computersPanel(), market));
   container.replaceChildren(page);
 
   const mineBody = h('div', { class: 'panel-body' }, loading());

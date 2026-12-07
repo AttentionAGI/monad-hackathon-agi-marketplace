@@ -149,6 +149,8 @@ export function install({ setTransport, session, signedOut }) {
     if (path === '/connectors') return json({ connectors: CONNECTORS });
     if (path === '/agents/catalog') return json(AGENT_CATALOG);
     if (path === '/os') return json(OS_STATE);
+    if (path === '/hosts') return json({ hosts: [{ id: 'h1', name: 'Mac', online: true, last_seen: now() - 20, platform: 'Darwin 26.5' }] });
+    if (path === '/hosts/pair') return json({ ok: true, key: 'hk_demo_key', host: { id: 'h2', name: body.name || 'Mac' } });
     if (path === '/os/intent') { const sid = 's_' + Math.random().toString(36).slice(2, 8); OS_STATE.sessions.unshift({ id: sid, intent: body.text, title: body.text.slice(0, 40), state: 'planning', updated: now(), steps: [], workspace: null }); setTimeout(() => { Object.assign(OS_STATE.sessions[0], { state: 'working', title: 'New session', summary: 'Planning done', steps: [{ do: 'Look up what matters for: ' + body.text, who: 'attention', status: 'running' }] }); }, 1500); return json({ ok: true, session: OS_STATE.sessions[0] }); }
     if (path.startsWith('/os/')) return json({ ok: true });
     if (path === '/agents') return json({ default: null, mcp_url: 'https://api.attentionai.dev/mcp/nano', agents: [
