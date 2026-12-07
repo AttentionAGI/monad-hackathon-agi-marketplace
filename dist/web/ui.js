@@ -153,7 +153,8 @@ export function legalLinks(cls = 'legal') {
     h('a', { href: '/privacy/' }, 'Privacy'), h('span', { 'aria-hidden': 'true' }, ' · '),
     h('a', { href: '/terms/' }, 'Terms'), h('span', { 'aria-hidden': 'true' }, ' · '),
     h('a', { href: 'https://discord.gg/YcbCCu2tuf', target: '_blank', rel: 'noopener' }, 'Discord'), h('span', { 'aria-hidden': 'true' }, ' · '),
-    h('a', { href: 'https://www.instagram.com/attentionagi2026/', target: '_blank', rel: 'noopener' }, 'Instagram'));
+    h('a', { href: 'https://www.instagram.com/attentionagi2026/', target: '_blank', rel: 'noopener' }, 'Instagram'), h('span', { 'aria-hidden': 'true' }, ' · '),
+    h('a', { href: 'https://x.com/AttentionAGI', target: '_blank', rel: 'noopener' }, 'X'));
 }
 
 /** Only open real web pages. */
