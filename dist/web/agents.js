@@ -15,7 +15,9 @@ async function catalog() {
 function agentIcon(a, size = 44) {
   const box = h('span', { class: 'ag-icon', 'aria-hidden': 'true' });
   box.style.width = box.style.height = `${size}px`;
-  box.style.background = a.color || 'var(--card-strong)';
+  // a missing or see-through white colour ("#FFFFFF2E", made for the old dark sky) gets a soft sky tile instead
+  if (!a.color || /^#fff(fff)?[0-9a-f]{0,2}$/i.test(a.color)) box.classList.add('soft');
+  else box.style.background = a.color;
   const letter = h('span', { text: a.letter || (a.name || '?')[0].toUpperCase() });
   if (a.icon) {
     const img = h('img', { src: a.icon.startsWith('http') ? a.icon : API_BASE + a.icon, alt: '', width: String(size), height: String(size), loading: 'lazy' });
