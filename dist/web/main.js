@@ -4,6 +4,7 @@ import { signInWithApple, signInWithGoogle, googleButton, mountGoogleButton, goo
 import { initChat, mountChat, resetChat } from './chat.js';
 import { renderHome, renderArtifacts, openAccount, initials } from './views.js';
 import { renderAgents } from './agents.js';
+import { renderOS } from './os.js';
 import { h, icon, legalLinks, toast } from './ui.js';
 
 const root = document.getElementById('root');
@@ -123,7 +124,7 @@ function renderShell() {
   root.replaceChildren(h('div', { class: 'app' },
     h('header', { class: 'topbar' },
       h('a', { class: 'brand', href: '#/chat', 'aria-label': 'Attention' }, h('img', { src: '/assets/logo.png', alt: '', width: '28', height: '28' })),
-      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tab('home', 'Home'), tab('chat', 'Chat'), tab('agents', 'Agents'), tab('artifacts', 'Artifacts')),
+      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tab('os', 'OS'), tab('home', 'Home'), tab('chat', 'Chat'), tab('agents', 'Agents'), tab('artifacts', 'Artifacts')),
       avatar),
     view));
 }
@@ -131,15 +132,16 @@ function renderShell() {
 function route() {
   if (!shell || !me) return;
   const [, section = 'chat', a, b] = (location.hash || '#/chat').split('/');
-  const name = ['home', 'chat', 'agents', 'artifacts'].includes(section) ? section : 'chat';
+  const name = ['os', 'home', 'chat', 'agents', 'artifacts'].includes(section) ? section : 'chat';
   document.querySelectorAll('.tab').forEach(t => { if (t.dataset.tab === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
   shell.view.dataset.view = name;
   if (name === 'chat') mountChat(shell.view, a ? decodeURIComponent(a) : null);
   else if (name === 'home') renderHome(shell.view, { recId: a === 'rec' && b ? decodeURIComponent(b) : null, navigate });
   else if (name === 'agents') renderAgents(shell.view);
+  else if (name === 'os') renderOS(shell.view, a ? decodeURIComponent(a) : null);
   else renderArtifacts(shell.view);
   if (name !== 'chat') shell.view.scrollTop = 0;
-  document.title = name === 'chat' ? 'Attention' : `${name[0].toUpperCase()}${name.slice(1)} · Attention`;
+  document.title = name === 'chat' ? 'Attention' : name === 'os' ? 'Attention OS' : `${name[0].toUpperCase()}${name.slice(1)} · Attention`;
 }
 
 function navigate(target) {
