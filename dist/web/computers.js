@@ -22,8 +22,8 @@ export function computersPanel() {
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Remove ${x.name}`, title: 'Remove',
           onclick: async () => { if (await confirmDialog(`Remove ${x.name}?`, 'Its key stops working at once. You can connect it again any time.', 'Remove', true)) { await request('/hosts/delete', { method: 'POST', body: { id: x.id } }); toast(`${x.name} removed`); load(); } } },
           icon('close'))))),
-        h('p', { class: 'muted small', text: `Say “${hosts[0].name}, …” in Chat or on your Nano, or give a step to “${hosts[0].name}” in Attention OS. It can read on its own; anything else asks you first.` })]
-        : [h('p', { class: 'muted small', text: 'Let your agent work on your Mac or PC from anywhere: “Mac, export the deck as PDF and put it on my Desktop.” It only reads on its own. Anything that changes something asks you first, in Chat or on your Nano.' })]));
+        h('p', { class: 'muted small', text: `Say “${hosts[0].name}, …” in Chat or on your Nano, or give a step to “${hosts[0].name}” in Attention OS. Simple things like “open Keynote” take a second. Reading, and changes it can put back, happen on their own: say “undo” to reverse them. Deleting, sending or anything it can’t undo asks you first.` })]
+        : [h('p', { class: 'muted small', text: 'Let your agent work on your Mac or PC from anywhere: “Mac, export the deck as PDF and put it on my Desktop.” It reads, and makes changes it can put back, on its own: say “undo” to reverse them. Deleting, sending or anything it can’t undo asks you first, in Chat or on your Nano.' })]));
     } catch (e) { if (e.status !== 401) body.replaceChildren(h('p', { class: 'muted small', text: explain(e) })); }
   };
   load();
