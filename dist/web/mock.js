@@ -86,15 +86,39 @@ const CONNECTORS = [
   { id: 'slack', name: 'Slack', category: 'chat', auth: 'oauth_app', connected: false, accounts: [], note: '' },
 ];
 
+// Home widgets (home.js): Make a card, Stress, Saved for you, Daily check-ins, agent meetings.
+const day = n => new Date(Date.now() - n * 86400e3).toISOString().slice(0, 10);
+const CARDS = [{ id: 'c1', ask: 'Who am I meeting today, with their background', state: 'ready', updated: now() - 900, quiet: false,
+  spec: { title: 'Meetings today', icon: 'calendar', accent: 'green', refresh: 'daily', summary: 'Three meetings, the first at 9:30.', sources: 'Google Calendar · web',
+    blocks: [
+      { type: 'list', items: [
+        { title: 'Design review with Priya', subtitle: 'Head of design at Acme, ex-Figma', trailing: '9:30', icon: 'person.crop.circle' },
+        { title: 'Lunch with Sam', subtitle: 'Founder, Northwind. Raised a seed in May', trailing: '12:00', icon: 'fork.knife' },
+        { title: 'Investor call', subtitle: 'Partner at Lightpath Ventures', trailing: '15:00', icon: 'phone' }] },
+      { type: 'actions', items: [{ label: 'Prep notes for the investor call', prompt: 'Prepare notes for my 3pm investor call' }] }] } }];
+const STRESS = { calibrated: true, date: day(0), score: 38, label: 'normal', state: 'focused', confidence: 'high', baseline: 'calm',
+  summary: 'Busy but steady. Your voice stayed close to your calm baseline.',
+  reasons: ['Your pitch and pace stayed near your calm baseline', 'Three long meetings, but few interruptions', 'You sounded most relaxed in the 1:1 with Sam'],
+  sessions: [{ id: 's1', at: now() - 3 * 3600, minutes: 42, stress: 52, label: 'normal', state: 'tense', summary: 'Launch review: deadlines came up a lot' },
+    { id: 's2', at: now() - 2 * 3600, minutes: 25, stress: 31, label: 'calm', state: 'focused', summary: '1:1 with Sam' }],
+  week: [6, 5, 4, 3, 2, 1, 0].map((n, i) => ({ date: day(n), score: [46, 58, 51, 33, 27, 44, 38][i] })) };
+const SAVED = { today: { seconds: 1980, tasks: 4 }, week: { seconds: 14400, tasks: 23 },
+  days: [6, 5, 4, 3, 2, 1, 0].map((n, i) => ({ date: day(n), seconds: [1200, 3000, 0, 2400, 1800, 4020, 1980][i], tasks: [2, 5, 0, 4, 3, 5, 4][i] })),
+  top: [{ domain: 'message', seconds: 5400, tasks: 9 }, { domain: 'calendar', seconds: 4200, tasks: 6 }, { domain: 'food', seconds: 2400, tasks: 3 }] };
+const MEETINGS = [{ id: 'm1', peer_id: 'p1', met_at: now() - 86400 * 2, contact: { me: true, peer: true, shared: true }, follow_up: 'Send Maya the deck by Friday.',
+  peer_card: { name: 'Maya Chen', style: 'Climate founder, direct, loves numbers', tags: ['climate', 'seed'] }, my_card: { name: 'Alex Rivera', style: '', tags: [] },
+  thread: { summary: 'You both build for founders. Maya wants an intro to your design lead.', worth_it: true,
+    messages: [{ from: 'peer', text: "Maya's building a climate data startup and is hiring designers." }, { from: 'me', text: 'Alex can intro his design lead. Coffee next week?' }] } }];
+
 const SESSIONS = [
-  { id: 's3', started: now() - 3600 * 3, status: 'done', duration_s: 1520, speakers: [{ label: 'A', name: 'Me', me: true }, { label: 'B', name: 'Priya', me: false }],
+  { id: 's3', source: 'phone', started: now() - 3600 * 3, status: 'done', duration_s: 1520, speakers: [{ label: 'A', name: 'Me', me: true }, { label: 'B', name: 'Priya', me: false }],
     segments: [
       { speaker: 'Me', me: true, text: "Let's move the launch review to Thursday so the deck has the new numbers." },
       { speaker: 'Priya', me: false, text: 'Works for me. I will send the updated chart tonight.' },
       { speaker: 'Me', me: true, text: 'Great — and remind me to book the room for ten people.' },
     ] },
   { id: 's2', started: now() - 86400 - 7200, status: 'done', duration_s: 640, speakers: [{ label: 'A', name: 'Me', me: true }, { label: 'B', name: 'Sam', me: false }], segments: [] },
-  { id: 's1', started: now() - 600, status: 'processing', duration_s: 300, speakers: [], segments: [] },
+  { id: 's1', started: now() - 600, status: 'processing', duration_s: 300, speakers: [], segments: [], source: 'phone' },
 ];
 
 const TASKS = [
@@ -140,7 +164,7 @@ export function install({ setTransport, session, signedOut }) {
   setTransport(async (url, init = {}) => {
     const u = new URL(url);
     const path = u.pathname;
-    const body = init.body ? JSON.parse(init.body) : {};
+    const body = typeof init.body === 'string' ? JSON.parse(init.body) : {};
     await sleep(120);
     if (path === '/auth/apple') return json({ token: 'mock-token', user_id: UID, name: 'Alex Rivera' });
     if (path === '/account/me') return json({ user_id: UID, owner: false, name: 'Alex Rivera', email: 'alex@example.com', ai_consent: consent ? { version: '5', at: now() } : null, auth: 'token' });
@@ -149,6 +173,12 @@ export function install({ setTransport, session, signedOut }) {
     if (path === '/connectors') return json({ connectors: CONNECTORS });
     if (path === '/agents/catalog') return json(AGENT_CATALOG);
     if (path === '/os') return json(OS_STATE);
+    if (path === '/a2a') return json({ profile: { handle: 'you', name: 'You', brief: 'Share my roadmap and schedule. Propose meeting times; I confirm them.', auto: true },
+      threads: [{ id: 'a1', with: 'Daniel', handle: 'daniel', state: 'done', summary: 'The Nano remote build runs on his iPhone (temp build). He needs Developer access once the org account is ready.', updated: now() - 1800 },
+                { id: 'a2', with: 'Priya', handle: 'priya', state: 'needs_you', ask: 'Priya can do Thu 2pm or Fri 10am. Which works?', summary: '', updated: now() - 300 }] });
+    if (path.startsWith('/a2a/thread/')) return json({ id: 'a1', with: 'Daniel', handle: 'daniel', state: 'done', ask: '', summary: 'The Nano remote build runs on his iPhone (temp build).',
+      messages: [{ who: 'Your agent', mine: true, kind: 'agent', text: 'Does the Nano remote build run on a real iPhone yet?', at: now() - 2000 },
+                 { who: "Daniel's agent", mine: false, kind: 'agent', text: 'Yes, a temporary build runs on his iPhone 15. Developer access would let him install from Xcode.', at: now() - 1900 }] });
     if (path === '/hosts') return json({ hosts: [{ id: 'h1', name: 'Mac', online: true, last_seen: now() - 20, platform: 'Darwin 26.5' }] });
     if (path === '/hosts/pair') return json({ ok: true, key: 'hk_demo_key', host: { id: 'h2', name: body.name || 'Mac' } });
     if (path === '/os/intent') { const sid = 's_' + Math.random().toString(36).slice(2, 8); OS_STATE.sessions.unshift({ id: sid, intent: body.text, title: body.text.slice(0, 40), state: 'planning', updated: now(), steps: [], workspace: null }); setTimeout(() => { Object.assign(OS_STATE.sessions[0], { state: 'working', title: 'New session', summary: 'Planning done', steps: [{ do: 'Look up what matters for: ' + body.text, who: 'attention', status: 'running' }] }); }, 1500); return json({ ok: true, session: OS_STATE.sessions[0] }); }
@@ -171,7 +201,30 @@ export function install({ setTransport, session, signedOut }) {
       drivers: [{ key: 'focus_block_min', text: 'Longest focus block 1 h 40 min, longer than usual', effect: 'more_room' }, { key: 'conversation_min', text: '3 h 10 min in conversations, more than usual', effect: 'less_room' }, { key: 'topic_switches', text: 'Fewer topic switches than usual', effect: 'more_room' }] });
     if (path === '/you/progress') return json({ level: 3, level_name: 'Knows your style', xp: 640, xp_level_floor: 500, xp_next: 900, percent_to_next_level: 35, streak_days: 4,
       quests: [{ id: 'quiz', title: 'Rate 3 drafts', xp: 45, done: false, action: 'quiz' }, { id: 'connect:calendar', title: 'Connect Google Calendar', xp: 200, done: false, action: 'connect:calendar' }, { id: 'approve', title: 'Ask your agent to do something and approve it', xp: 35, done: false, action: 'chat' }] });
+    if (path === '/recordings' && init.method === 'POST') {          // a web recording (record.js): audio/wav -> 202 + id
+      const id = 'w' + Math.random().toString(36).slice(2, 7);
+      SESSIONS.unshift({ id, source: u.searchParams.get('source') || 'web', started: Number(u.searchParams.get('started')) || now(), status: 'processing', duration_s: Math.round((init.body?.size || 0) / 32000), speakers: [], segments: [] });
+      setTimeout(() => Object.assign(SESSIONS.find(x => x.id === id) || {}, { status: 'done', speakers: [{ label: 'A', name: 'Me', me: true }], segments: [{ speaker: 'Me', me: true, text: 'A quick note recorded on the web.' }] }), 6000);
+      return json({ id }, 202);
+    }
     if (path === '/recordings') return json({ sessions: SESSIONS });
+    if (path === '/stress/today') return json(STRESS);
+    if (path === '/metrics/saved') return json(SAVED);
+    if (path === '/wellbeing/today') return json({ date: day(0), tz: 'America/Los_Angeles', lang: 'en', morning_at: '08:30', evening_at: '21:15', wake: '07:40', bed: '23:30', source: 'usage' });
+    if (path === '/founder/message') return json({ ok: true });
+    if (path === '/meet/connections') return json({ connections: MEETINGS });
+    if (path === '/cards' && init.method === 'POST') {
+      if (CARDS.length >= 12) return json({ error: 'full' }, 400);
+      const c = { id: 'c' + Math.random().toString(36).slice(2, 7), ask: body.ask, state: 'building', spec: null, updated: now() };
+      CARDS.unshift(c);
+      setTimeout(() => Object.assign(c, { state: 'ready', updated: now(), spec: { title: body.ask.slice(0, 36), icon: 'sparkles', accent: 'orange', refresh: 'daily',
+        summary: 'Built from your apps and the web.', sources: 'Gmail · web', blocks: [{ type: 'stat', value: '3', label: 'things worth a look', delta: '+1 since yesterday' },
+          { type: 'chips', items: ['Investors', 'Hiring', 'Launch'] }, { type: 'bars', items: [{ label: 'Mon', value: 2, display: '2' }, { label: 'Tue', value: 5, display: '5' }, { label: 'Wed', value: 3, display: '3' }] }] } }), 4000);
+      return json({ ok: true, card: c });
+    }
+    if (path === '/cards') return json({ cards: CARDS });
+    m = path.match(/^\/cards\/([\w-]+)\/(refresh|delete|open)$/);
+    if (m) { const i = CARDS.findIndex(x => x.id === m[1]); if (m[2] === 'delete' && i >= 0) CARDS.splice(i, 1); return json({ ok: true }); }
     m = path.match(/^\/recordings\/([\w-]+)$/);
     if (m) { const s = SESSIONS.find(x => x.id === m[1]); return s ? json(s) : json({ error: 'not found' }, 404); }
     if (path === '/tasks') return json({ tasks: TASKS });

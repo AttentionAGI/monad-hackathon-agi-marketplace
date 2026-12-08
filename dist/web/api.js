@@ -58,6 +58,21 @@ export async function request(path, { method = 'GET', body, auth = true, raw = f
   return data;
 }
 
+/** POST a raw body (e.g. audio/wav to /recordings, like the iPhone app's upload) -> parsed JSON. */
+export async function upload(path, blob, contentType) {
+  const headers = { 'Content-Type': contentType };
+  const token = session.token;
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res;
+  try { res = await transport(API_BASE + path, { method: 'POST', headers, body: blob, credentials: 'omit', cache: 'no-store' }); }
+  catch { throw new ApiError(0, { error: 'offline', message: "Can't reach Attention right now. Check your connection and try again." }); }
+  if (res.status === 401 && token) { unauthorized(); throw new ApiError(401, { error: 'unauthorized', message: 'Your session ended. Sign in again.' }); }
+  let data = null;
+  try { data = await res.json(); } catch { /* empty */ }
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data;
+}
+
 let rpcId = 0;
 /** A2A JSON-RPC on POST /. Errors (quota, rate limit, pro required) come back as ApiError with .code set. */
 export async function rpc(method, params) {

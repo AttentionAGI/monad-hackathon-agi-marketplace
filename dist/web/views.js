@@ -1,7 +1,7 @@
-// Home (Attention Score, Second You, recordings), Artifacts (tasks) and the Account sheet.
+// A recording's transcript, Artifacts (tasks + agent meetings) and the Account sheet. Home itself is home.js.
 import { request, explain } from './api.js';
 import { connectFlow, linkIdentity, linkApple, googleButton, mountGoogleButton, googleAvailable } from './auth.js';
-import { CONFIG, h, icon, modal, confirmDialog, toast, iphoneOnly, timeAgo, duration, legalLinks, googleMark } from './ui.js';
+import { CONFIG, h, icon, modal, confirmDialog, toast, duration, legalLinks, googleMark } from './ui.js';
 
 const loading = () => h('div', { class: 'skeleton', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'));
 const errorLine = (e, retry) => h('p', { class: 'muted small' }, explain(e), ' ', retry ? h('button', { class: 'text-link', type: 'button', onclick: retry }, 'Retry') : null);
@@ -25,76 +25,14 @@ function fill(card, load, draw) {
   return card;
 }
 
-// ---------- Home ----------
-export function renderHome(container, { recId, navigate }) {
-  if (recId) return renderRecording(container, recId);
-  const page = h('div', { class: 'page home' },
-    h('div', { class: 'home-grid' },
-      fill(h('article', { class: 'glass panel' }, h('h2', { text: 'Attention Score' })), () => request('/attention/today'), drawScore),
-      secondYouPanel(),
-      fill(h('article', { class: 'glass panel span-2' },
-        h('div', { class: 'panel-head' }, h('h2', { text: 'Recordings' }),
-          h('button', { class: 'pill', type: 'button', onclick: () => iphoneOnly('Recording') }, icon('mic'), 'Record'))),
-      () => request('/recordings'), drawRecordings)));
-  container.replaceChildren(page);
-}
-
-function drawScore(d) {
-  const out = [];
-  if (d.status === 'ok' && d.score != null) {
-    const ring = h('div', { class: 'ring', role: 'img', 'aria-label': `Score ${d.score} of 100, ${d.label || ''}` },
-      h('strong', { text: String(d.score) }), h('span', { text: 'of 100' }));
-    ring.style.setProperty('--p', String(d.score));
-    out.push(h('div', { class: 'score-row' }, ring,
-      h('div', {}, h('p', { class: 'score-label', text: d.label || 'Today' }), h('p', { class: 'muted small', text: 'Today, compared with your usual day.' }))));
-  } else if (d.status === 'calibrating') {
-    const n = d.days_collected || 0, of = d.min_days || 7;
-    out.push(h('p', { class: 'big-line', text: 'Calibrating' }),
-      h('p', { class: 'muted small', text: `Day ${Math.min(n, of)} of ${of}. Your score starts once Attention knows your usual day.` }),
-      meter(n, of, 'Calibration progress'));
-  } else {
-    out.push(h('p', { class: 'big-line', text: 'No data yet today' }),
-      h('p', { class: 'muted small', text: d.last ? `Last score ${d.last.score} (${d.last.label}) on ${new Date(`${d.last.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long' })}.` : 'Record your day with the iPhone app to get your score.' }));
-  }
-  const drivers = (d.drivers || []).filter(x => x?.text);
-  if (drivers.length) out.push(h('ul', { class: 'drivers' }, drivers.map(x => h('li', { class: x.effect || 'neutral', text: x.text }))));
-  out.push(h('p', { class: 'fine', text: "An estimate of your day's load, not medical advice." }));
-  return out;
-}
-
-// Second You lives in the iPhone app: it learns and runs on the phone (Apple's on-device model), so the web has no
-// levels, quiz or training to show, only where to find it.
-function secondYouPanel() {
-  return h('article', { class: 'glass panel' },
-    h('h2', { text: 'Second You' }),
-    h('p', { text: 'Second You lives in the Attention iPhone app. It learns how you write and talk, and drafts replies like you, right on your iPhone with Apple’s on-device model.' }),
-    h('p', { class: 'muted small', text: 'Your style data never leaves your iPhone, so there is nothing to show here on the web.' }),
-    h('div', { class: 'callout' }, icon('shield'),
-      h('p', {}, 'Open Second You in the iPhone app. ', h('a', { class: 'text-link', href: CONFIG.testflight, target: '_blank', rel: 'noopener noreferrer' }, 'Get it on TestFlight'))));
-}
-
+// ---------- one recording (Home -> Recordings -> a recording) ----------
 const recTitle = s => {
   const d = s.started ? new Date(s.started * 1000) : (s.date ? new Date(`${s.date}T${s.start || '12:00:00'}`) : null);
-  return d && !isNaN(d) ? d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Recording';
+  return d && !isNaN(d) ? d.toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Recording';
 };
 const recStatus = s => ({ done: '', queued: 'Waiting to transcribe', processing: 'Transcribing…', uploading: 'Uploading…', failed: "Couldn't transcribe" })[s.status] ?? (s.status || '');
 
-function drawRecordings(d) {
-  const list = [...(d.sessions || [])].sort((a, b) => (b.started || 0) - (a.started || 0));
-  const items = list.length ? h('div', { class: 'rows' }, list.slice(0, 30).map(s => {
-    const others = (s.speakers || []).filter(x => !x.me).map(x => x.name).filter(Boolean);
-    const meta = [s.duration_s ? duration(s.duration_s) : '', recStatus(s), others.length ? `with ${others.slice(0, 3).join(', ')}` : ''].filter(Boolean).join(' · ');
-    return h('a', { class: 'list-row', href: `#/home/rec/${encodeURIComponent(s.id)}` },
-      h('span', { class: 'row-icon', 'aria-hidden': 'true' }, icon('mic')),
-      h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: recTitle(s) }), h('span', { class: 'row-sub', text: meta || 'Recording' })),
-      icon('chev'));
-  })) : h('p', { class: 'muted', text: 'No recordings yet.' });
-  return [items,
-    h('div', { class: 'callout' }, icon('mic'),
-      h('p', {}, 'Record with the iPhone app. ', h('a', { class: 'text-link', href: CONFIG.testflight, target: '_blank', rel: 'noopener noreferrer' }, 'Get it on TestFlight')))];
-}
-
-function renderRecording(container, id) {
+export function renderRecording(container, id) {
   const page = h('div', { class: 'page narrow' },
     h('a', { class: 'back', href: '#/home' }, icon('back'), 'Home'));
   const card = h('article', { class: 'glass panel' });
@@ -112,32 +50,75 @@ function renderRecording(container, id) {
   });
 }
 
-// ---------- Artifacts ----------
-const STATE = { completed: ['Done', 'ok'], 'input-required': ['Waiting for you', 'wait'], failed: ['Failed', 'bad'], canceled: ['Canceled', 'off'], working: ['Running', 'wait'], submitted: ['Running', 'wait'] };
-export function renderArtifacts(container) {
-  const page = h('div', { class: 'page narrow' },
-    h('header', { class: 'page-head' }, h('h1', { text: 'Artifacts' }), h('p', { class: 'muted', text: 'What your agent has done for you.' })));
-  const card = h('section', { class: 'glass panel' });
-  page.append(card);
+// ---------- Artifacts (ArtifactsView.swift): every task the agents ran + every agent-to-agent meeting ----------
+const TASK_STYLE = {
+  completed: ['Completed', 'check', 'done'], failed: ['Failed', 'alert', 'failed'], canceled: ['Canceled', 'close', 'off'],
+  'input-required': ['Waiting', 'dot', 'wait'],
+};
+let artFilter = 'All';
+export function renderArtifacts(container, { toChat } = {}) {
+  const sections = h('div', { class: 'art-sections' });
+  const chips = h('div', { class: 'filter-chips', role: 'tablist', 'aria-label': 'Show' }, ['All', 'Tasks', 'Meetings'].map(f =>
+    h('button', { type: 'button', role: 'tab', 'aria-selected': String(artFilter === f), onclick: () => { artFilter = f; renderArtifacts(container, { toChat }); } }, f)));
+  const page = h('div', { class: 'page narrow art' }, chips, sections);
   container.replaceChildren(page);
-  fill(card, () => request('/tasks'), d => {
-    const tasks = d.tasks || [];
-    if (!tasks.length) return h('div', { class: 'empty-block' }, h('p', { class: 'big-line', text: 'Nothing yet' }),
-      h('p', { class: 'muted', text: 'Ask Attention to do something. Finished tasks are listed here.' }),
-      h('a', { class: 'btn', href: '#/chat' }, 'Start a chat'));
-    return h('div', { class: 'rows' }, tasks.map(t => {
-      const [label, tone] = STATE[t.state] || [t.state || '', 'off'];
-      return h('details', { class: 'list-row task' },
-        h('summary', {},
-          h('span', { class: `state-dot ${tone}`, 'aria-hidden': 'true' }),
-          h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: t.gist || t.text || 'Task' }),
-            h('span', { class: 'row-sub', text: [label, t.small || t.big, timeAgo(t.created)].filter(Boolean).join(' · ') }))),
-        h('div', { class: 'task-detail' },
-          t.text ? h('p', {}, h('span', { class: 'muted', text: 'You asked: ' }), t.text) : null,
-          t.small ? h('p', { text: t.small }) : null,
-          h('p', { class: 'muted small', text: [t.domain, t.device].filter(Boolean).join(' · ') })));
-    }));
-  });
+  const head = (t, n) => h('div', { class: 'art-head' }, h('h2', { text: t }), n ? h('span', { class: 'muted', text: String(n) }) : null);
+  const empty = t => h('p', { class: 'muted art-empty', text: t });
+  if (artFilter !== 'Meetings') {
+    const box = h('section', { 'aria-label': 'Tasks' }, head('Tasks'), loading());
+    sections.append(box);
+    request('/tasks').then(d => {
+      const tasks = [...(d.tasks || [])].sort((x, y) => (y.created || 0) - (x.created || 0));
+      box.replaceChildren(head('Tasks', tasks.length), tasks.length ? h('div', { class: 'art-list' }, tasks.map(t => taskRow(t, toChat))) : empty('No tasks yet. Ask for something in Chat.'));
+    }).catch(e => { if (e.status !== 401) box.replaceChildren(head('Tasks'), errorLine(e, () => renderArtifacts(container, { toChat }))); });
+  }
+  if (artFilter !== 'Tasks') {
+    const box = h('section', { 'aria-label': 'Agent meetings' }, head('Agent meetings'), loading());
+    sections.append(box);
+    request('/meet/connections').then(d => {
+      const list = [...(d.connections || [])].sort((x, y) => (y.met_at || 0) - (x.met_at || 0));
+      box.replaceChildren(head('Agent meetings', list.length), list.length ? h('div', { class: 'art-list' }, list.map(meetingRow))
+        : empty('No agent meetings yet. Meetings made with an Attention Nano appear here.'));
+    }).catch(e => { if (e.status !== 401) box.replaceChildren(head('Agent meetings'), empty('No agent meetings yet. Meetings made with an Attention Nano appear here.')); });
+  }
+}
+
+function taskRow(t, toChat) {
+  const [label, ic, tone] = TASK_STYLE[t.state] || ['Working', 'more', 'run'];
+  const when = t.created ? new Date(t.created * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '';
+  const day = t.created && Date.now() / 1000 - t.created > 86400 ? new Date(t.created * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+  const from = t.device === 'attention-puck' ? 'Nano' : t.device === 'app' ? 'App' : t.device === 'web' ? 'Web' : '';
+  let detail = t.small || t.big || '';
+  if (detail.toLowerCase() === label.toLowerCase()) detail = '';
+  const request_ = t.text || t.gist || '';
+  return h('details', { class: 'art-row' },
+    h('summary', {},
+      h('span', { class: `art-icon ${tone}`, 'aria-hidden': 'true' }, icon(ic)),
+      h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: t.gist || t.text || '(no text)' }),
+        h('span', { class: 'row-sub', text: [day || when, from, detail].filter(Boolean).join(' · ') })),
+      h('span', { class: `art-chip ${tone}`, text: label })),
+    h('div', { class: 'task-detail' },
+      t.text ? h('p', {}, h('span', { class: 'muted', text: 'You asked: ' }), t.text) : null,
+      t.small ? h('p', { text: t.small }) : null,
+      h('div', { class: 'art-actions' },
+        h('button', { class: 'pill', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(request_); toast('Copied'); } catch { toast("Couldn't copy."); } } }, icon('doc'), 'Copy'),
+        toChat ? h('button', { class: 'pill', type: 'button', onclick: () => toChat(request_, true) }, icon('refresh'), 'Run again') : null)));
+}
+
+function meetingRow(c) {
+  const name = c.peer_card?.name || 'Someone';
+  const open = () => modal({ title: `Met ${name}`, body: h('div', { class: 'h-editor' },
+    c.peer_card?.style ? h('p', { class: 'muted', text: c.peer_card.style }) : null,
+    c.thread?.summary ? h('p', { text: c.thread.summary }) : null,
+    (c.thread?.messages || []).length ? h('ol', { class: 'transcript' }, c.thread.messages.map(m => h('li', { class: m.from === 'me' ? 'me' : '' },
+      h('span', { class: 'who', text: m.from === 'me' ? 'Your agent' : `${name}'s agent` }), h('p', { text: m.text || '' })))) : null,
+    c.follow_up ? h('p', { class: 'callout' }, icon('spark'), c.follow_up) : null) });
+  return h('button', { class: 'art-row meet', type: 'button', onclick: open },
+    h('span', { class: 'avatar sm', 'aria-hidden': 'true' }, initials(name) || icon('user')),
+    h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: `Met ${name}` }),
+      c.peer_card?.style ? h('span', { class: 'row-sub', text: c.peer_card.style }) : null,
+      h('span', { class: 'row-sub faint', text: c.met_at ? new Date(c.met_at * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '' })),
+    icon('chev', 'icon faint'));
 }
 
 // ---------- Account ----------
@@ -231,7 +212,7 @@ function drawPlan(p) {
   ];
 }
 
-function drawConnectors(d, redraw) {
+export function drawConnectors(d, redraw) {
   const all = d.connectors || [];
   const connected = all.filter(c => c.connected);
   const available = all.filter(c => !c.connected);

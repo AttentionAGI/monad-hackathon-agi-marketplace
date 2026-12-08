@@ -74,7 +74,7 @@ export function mountChat(container, threadId) {
   currentId = threadId && threads.some(t => t.id === threadId) ? threadId : (threadId ? null : currentId);
   if (busy && !threadId) currentId = busy.threadId;
   const input = h('textarea', {
-    id: 'composer-input', rows: '1', placeholder: 'Message Attention', 'aria-label': 'Message Attention', autocomplete: 'off', enterkeyhint: 'send', maxlength: '8000',
+    id: 'composer-input', rows: '1', placeholder: 'Ask Attention…', 'aria-label': 'Ask Attention', autocomplete: 'off', enterkeyhint: 'send', maxlength: '8000',
     oninput: () => { grow(); updateComposer(); },
     onpaste: e => {                                      // a pasted screenshot / photo is attached
       const files = [...(e.clipboardData?.files || [])];
@@ -95,7 +95,7 @@ export function mountChat(container, threadId) {
   const picker = h('input', { type: 'file', multiple: true, accept: ACCEPT, hidden: true, tabindex: '-1', 'aria-hidden': 'true',
     onchange: e => { addFiles([...(e.target.files || [])]); e.target.value = ''; } });
   const attachBtn = h('button', { class: 'attach-btn', type: 'button', 'aria-label': 'Attach photos or files', title: 'Attach photos or files',
-    onclick: () => picker.click() }, icon('clip'));
+    onclick: () => picker.click() }, icon('plus'));
   const tray = h('div', { class: 'attach-tray', 'aria-live': 'polite' });
   const form = h('form', {
     class: 'composer', onsubmit: e => { e.preventDefault(); submit(); },

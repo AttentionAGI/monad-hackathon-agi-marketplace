@@ -1,8 +1,10 @@
-// Attention on the web: signed-out shell (Continue with Apple / Google), AI consent, then Home · Chat · Agents · Artifacts + Account.
+// Attention on the web: signed-out shell (Continue with Apple / Google), AI consent, then the iPhone app's tabs
+// (Home · Chat · Agents · Artifacts, avatar on the right) plus OS, which only the web has.
 import { request, session, onUnauthorized, setTransport, explain } from './api.js';
 import { signInWithApple, signInWithGoogle, googleButton, mountGoogleButton, googleAvailable, askConsent, preloadApple, CONSENT_VERSION } from './auth.js';
 import { initChat, mountChat, resetChat } from './chat.js';
-import { renderHome, renderArtifacts, openAccount, initials } from './views.js';
+import { renderRecording, renderArtifacts, openAccount, initials } from './views.js';
+import { renderHome, toChat } from './home.js';
 import { renderAgents } from './agents.js';
 import { renderOS } from './os.js';
 import { h, icon, legalLinks, toast } from './ui.js';
@@ -12,6 +14,8 @@ const qs = new URLSearchParams(location.search);
 // ?mock=1 feeds sample API responses for local previews only; it never runs on attentionai.dev.
 const MOCK = qs.has('mock') && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 const DRAFT_KEY = 'attention.draft';
+const DRAFT_SEND = 'attention.draft.send';
+const TABS = [['home', 'Home', 'house'], ['chat', 'Chat', 'bubble'], ['agents', 'Agents', 'hexgrid'], ['artifacts', 'Artifacts', 'stack'], ['os', 'OS', 'os']];
 
 let me = null;
 let shell = null;
@@ -49,13 +53,21 @@ async function start() {
     connectionsChanged: () => {},
   });
   renderShell();
+  // a message typed while signed out waits in Chat
+  try { if (sessionStorage.getItem(DRAFT_KEY) && !location.hash) history.replaceState(null, '', '#/chat'); } catch { /* ignore */ }
   route();
-  const draft = (() => { try { return sessionStorage.getItem(DRAFT_KEY); } catch { return null; } })();
-  if (draft) {
-    try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* ignore */ }
-    const input = document.getElementById('composer-input');
-    if (input) { input.value = draft; input.dispatchEvent(new Event('input')); input.focus(); }
-  }
+}
+
+/** Text left for Chat (typed while signed out, or from a Home widget): into the box, and sent when asked to. */
+function applyDraft() {
+  let draft = null, send = false;
+  try { draft = sessionStorage.getItem(DRAFT_KEY); send = sessionStorage.getItem(DRAFT_SEND) === '1'; } catch { return; }
+  if (!draft) return;
+  const input = document.getElementById('composer-input');
+  if (!input) return;
+  try { sessionStorage.removeItem(DRAFT_KEY); sessionStorage.removeItem(DRAFT_SEND); } catch { /* ignore */ }
+  input.value = draft; input.dispatchEvent(new Event('input')); input.focus();
+  if (send) input.closest('form')?.requestSubmit();
 }
 
 // ---------- signed out ----------
@@ -116,32 +128,33 @@ function renderSignedOut(message) {
 
 // ---------- signed in ----------
 function renderShell() {
-  const tab = (id, label) => h('a', { class: 'tab', href: `#/${id}`, 'data-tab': id }, label);
+  const tab = ([id, label, ic]) => h('a', { class: `tab${id === 'os' ? ' tab-os' : ''}`, href: `#/${id}`, 'data-tab': id, 'aria-label': label, title: label },
+    icon(ic, 'icon tab-icon'), h('span', { class: 'tab-label', text: label }));
   const avatar = h('button', { class: 'avatar', type: 'button', 'aria-label': 'Account', title: 'Account', onclick: () => account() },
     initials(me.name) || icon('user'));
   const view = h('main', { class: 'view', id: 'view' });
   shell = { view };
   root.replaceChildren(h('div', { class: 'app' },
     h('header', { class: 'topbar' },
-      h('a', { class: 'brand', href: '#/chat', 'aria-label': 'Attention' }, h('img', { src: '/assets/logo.png', alt: '', width: '28', height: '28' })),
-      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, tab('os', 'OS'), tab('home', 'Home'), tab('chat', 'Chat'), tab('agents', 'Agents'), tab('artifacts', 'Artifacts')),
+      h('a', { class: 'brand', href: '#/home', 'aria-label': 'Attention' }, h('img', { src: '/assets/logo.png', alt: '', width: '28', height: '28' })),
+      h('nav', { class: 'tabs', 'aria-label': 'Sections' }, TABS.map(tab)),
       avatar),
     view));
 }
 
 function route() {
   if (!shell || !me) return;
-  const [, section = 'chat', a, b] = (location.hash || '#/chat').split('/');
-  const name = ['os', 'home', 'chat', 'agents', 'artifacts'].includes(section) ? section : 'chat';
+  const [, section = 'home', a, b] = (location.hash || '#/home').split('/');
+  const name = TABS.some(t => t[0] === section) ? section : 'home';
   document.querySelectorAll('.tab').forEach(t => { if (t.dataset.tab === name) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
   shell.view.dataset.view = name;
-  if (name === 'chat') mountChat(shell.view, a ? decodeURIComponent(a) : null);
-  else if (name === 'home') renderHome(shell.view, { recId: a === 'rec' && b ? decodeURIComponent(b) : null, navigate });
+  if (name === 'chat') { mountChat(shell.view, a ? decodeURIComponent(a) : null); applyDraft(); }
+  else if (name === 'home') { if (a === 'rec' && b) renderRecording(shell.view, decodeURIComponent(b)); else renderHome(shell.view, { navigate, me }); }
   else if (name === 'agents') renderAgents(shell.view);
   else if (name === 'os') renderOS(shell.view, a ? decodeURIComponent(a) : null);
-  else renderArtifacts(shell.view);
+  else renderArtifacts(shell.view, { toChat });
   if (name !== 'chat') shell.view.scrollTop = 0;
-  document.title = name === 'chat' ? 'Attention' : name === 'os' ? 'Attention OS' : `${name[0].toUpperCase()}${name.slice(1)} · Attention`;
+  document.title = name === 'home' ? 'Attention' : name === 'os' ? 'Attention OS' : `${name[0].toUpperCase()}${name.slice(1)} · Attention`;
 }
 
 function navigate(target) {

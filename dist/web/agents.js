@@ -3,6 +3,8 @@
 import { request, explain, API_BASE } from './api.js';
 import { h, icon, modal, confirmDialog, toast, timeAgo, safeHttpUrl } from './ui.js';
 import { computersPanel } from './computers.js';
+import { a2aPanel } from './a2a.js';
+import { drawConnectors } from './views.js';
 
 const loading = () => h('div', { class: 'skeleton', 'aria-hidden': 'true' }, h('span'), h('span'), h('span'));
 const INBOX_APPS = ['muse', 'grokbot'];
@@ -28,95 +30,108 @@ function agentIcon(a, size = 44) {
   return box;
 }
 
+// Laid out like the iOS Agents tab: My agents, Agent to agent (web), Your computers, then Add an agent with the
+// Popular / Models / Apps / Your own filters ("Apps" = the app connections: Gmail, Calendar, Notion…).
+let filter = 'Popular';
 export function renderAgents(container) {
-  const mine = h('section', { class: 'glass panel' }, h('h2', { text: 'Your agents' }));
-  const market = h('section', { class: 'glass panel' },
-    h('div', { class: 'panel-head' }, h('h2', { text: 'Agent Marketplace' }),
-      h('span', { class: 'muted small', text: 'Paying or sending always needs your tap.' })));
-  const page = h('div', { class: 'page' },
-    h('header', { class: 'page-head' }, h('h1', { text: 'Agents' }),
-      h('p', { class: 'muted', text: 'Bring the agents you already use. Talk to any of them in Chat or on your Nano: say “Grok, …” or “Muse, …”, or just ask and Attention picks the right one.' })),
-    h('div', { class: 'ag-stack' }, mine, computersPanel(), market));
+  const label = t => h('h2', { class: 'ag-label', text: t });
+  const mineBody = h('div', { class: 'ag-rows' }, loading());
+  const chips = h('div', { class: 'filter-chips', role: 'tablist', 'aria-label': 'Add an agent' });
+  const addBody = h('div', { class: 'ag-rows' }, loading());
+  const page = h('div', { class: 'page narrow ag-page' },
+    h('p', { class: 'ag-intro', text: 'Every agent and app you use, through your Nano. Say an agent’s name first, like “Grok, what’s new?”.' }),
+    h('section', { class: 'ag-sec', 'aria-label': 'My agents' }, label('My agents'), mineBody),
+    h('section', { class: 'ag-sec flat' }, a2aPanel()),
+    h('section', { class: 'ag-sec flat' }, computersPanel()),
+    h('section', { class: 'ag-sec', 'aria-label': 'Add an agent' }, label('Add an agent'), chips, addBody));
   container.replaceChildren(page);
 
-  const mineBody = h('div', { class: 'panel-body' }, loading());
-  mine.append(mineBody);
-  const marketBody = h('div', { class: 'panel-body' }, loading());
-  market.append(marketBody);
-
+  let cat = null, my = null;
+  const drawAdd = () => {
+    const groups = (cat.groups?.length ? cat.groups : [...new Set((cat.agents || []).map(a => a.group))]).filter(g => g !== 'Apps');
+    const list = [...groups]; list.splice(list.includes('Your own') ? list.indexOf('Your own') : list.length, 0, 'Apps');
+    if (!list.includes(filter)) filter = list[0];
+    chips.replaceChildren(...list.map(f => h('button', { type: 'button', role: 'tab', 'aria-selected': String(filter === f), onclick: () => { filter = f; drawAdd(); } }, f)));
+    if (filter === 'Apps') { drawApps(addBody); return; }
+    const connected = new Set([...(my.agents || []).map(a => a.name.toLowerCase()), ...(my.mcp_keys || []).map(k => String(k.agent || '').toLowerCase())]);
+    const items = (cat.agents || []).filter(a => a.group === filter && (a.own || !(connected.has(a.name.toLowerCase()) || connected.has(a.id))));
+    addBody.replaceChildren(...(items.length ? items.map(a => h('button', { class: 'ag-line', type: 'button', onclick: () => connectDialog(a, refresh) },
+      agentIcon(a, 40),
+      h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: a.name }), h('span', { class: 'row-sub', text: a.sub || '' })),
+      h('span', { class: 'ag-go', text: a.own ? 'Add' : 'Connect' })))
+      : [h('p', { class: 'muted small', text: 'Everything here is connected already.' })]));
+  };
   const refresh = async () => {
     try {
-      const [cat, my] = await Promise.all([catalog(), request('/agents')]);
+      [cat, my] = await Promise.all([catalog(), request('/agents')]);
       drawMine(mineBody, my, cat, refresh);
-      drawMarket(marketBody, cat, my, refresh);
+      drawAdd();
     } catch (e) {
       if (e.status === 401) return;
       const retry = h('button', { class: 'text-link', type: 'button', onclick: () => { mineBody.replaceChildren(loading()); refresh(); } }, 'Retry');
       mineBody.replaceChildren(h('p', { class: 'muted small' }, explain(e), ' ', retry));
-      marketBody.replaceChildren();
+      addBody.replaceChildren();
     }
   };
   refresh();
 }
 
+function drawApps(body) {
+  body.replaceChildren(loading());
+  const redraw = () => drawApps(body);
+  request('/connectors').then(d => body.replaceChildren(...[drawConnectors(d, redraw)].flat(Infinity).filter(Boolean)))
+    .catch(e => { if (e.status !== 401) body.replaceChildren(h('p', { class: 'muted small', text: explain(e) })); });
+}
+
+const pill = (t, tone = 'ok') => h('span', { class: `ag-pill ${tone}`, text: t });
 function drawMine(body, my, cat, refresh) {
   const agents = my.agents || [];
   const links = my.mcp_keys || [];
   const byName = n => (cat.agents || []).find(c => c.name.toLowerCase() === String(n || '').toLowerCase());
-  const attention = h('div', { class: 'list-row' },
-    agentIcon({ name: 'Attention', icon: location.origin + '/assets/logo.png' }),
-    h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: 'Attention' }),
-      h('span', { class: 'row-sub', text: my.default ? 'Built in. Say “Attention, …” to use it.' : 'Built in · answers by default' })));
-  const rows = agents.map(a => {
-    const c = byName(a.name) || {};
-    const status = a.last_error ? `Last test failed: ${a.last_error}` : a.last_ok ? `Working · checked ${timeAgo(a.last_ok)}` : 'Not tested yet';
-    return h('div', { class: 'list-row ag-row' },
-      agentIcon({ ...c, name: a.name }),
-      h('span', { class: 'row-main' },
-        h('span', { class: 'row-title' }, a.name, a.default ? h('span', { class: 'ag-badge', text: 'Default' }) : null),
-        h('span', { class: `row-sub ${a.last_error ? 'warn' : ''}`, text: [a.kind === 'webhook' ? 'Webhook' : (a.model || 'API'), status].join(' · ') })),
-      h('span', { class: 'ag-actions' },
-        h('button', { class: 'pill', type: 'button', onclick: e => testAgent(a, e.currentTarget, refresh) }, 'Test'),
-        h('button', { class: 'pill', type: 'button', onclick: () => setDefault(a.default ? null : a.id, refresh) }, a.default ? 'Unset default' : 'Make default'),
-        h('button', { class: 'icon-btn', type: 'button', 'aria-label': `Remove ${a.name}`, title: 'Remove',
-          onclick: async () => { if (await confirmDialog(`Remove ${a.name}?`, 'Its key is deleted from Attention. You can connect it again any time.', 'Remove', true)) post('/agents/delete', { id: a.id }, refresh, `${a.name} removed`); } },
-          icon('close'))));
-  });
-  const linkRows = links.map(k => {
-    const c = byName(k.agent) || {};
-    const seen = k.last_check || k.last_used;
-    return h('div', { class: 'list-row ag-row' },
-      agentIcon({ ...c, name: k.agent }),
-      h('span', { class: 'row-main' },
-        h('span', { class: 'row-title', text: k.agent || 'Linked app' }),
-        h('span', { class: 'row-sub', text: ['Linked app · can message you', seen ? `active ${timeAgo(seen)}` : 'not used yet'].join(' · ') })),
-      h('button', { class: 'pill', type: 'button',
-        onclick: async () => { if (await confirmDialog(`Unlink ${k.agent}?`, 'It will no longer be able to message you on Attention.', 'Unlink', true)) post('/agents/mcp-revoke', { prefix: k.prefix }, refresh, `${k.agent} unlinked`); } },
-        'Unlink'));
-  });
-  const empty = !rows.length && !linkRows.length
-    ? h('p', { class: 'muted small', text: 'No agents of your own yet. Pick one from the marketplace below. It takes about a minute.' }) : null;
-  body.replaceChildren(...[h('div', { class: 'rows' }, attention, rows, linkRows), empty].filter(Boolean));
+  const line = (iconEl, title, sub, trailing, onclick) => h(onclick ? 'button' : 'div', { class: 'ag-line', type: onclick ? 'button' : null, onclick },
+    iconEl, h('span', { class: 'row-main' }, h('span', { class: 'row-title', text: title }), h('span', { class: 'row-sub', text: sub })), trailing);
+  const attention = line(agentIcon({ name: 'Attention', icon: location.origin + '/assets/logo.png' }, 40), 'Attention', 'Built in · runs tasks, asks before paying',
+    !my.default ? pill('Default') : h('button', { class: 'ag-small', type: 'button', onclick: () => setDefault(null, refresh) }, 'Make default'));
+  const rows = agents.map(a => line(agentIcon({ ...(byName(a.name) || {}), name: a.name }, 40), a.name,
+    a.last_error ? 'Needs a look · click to test' : `Say “${a.name}, …”`,
+    pill(a.default ? 'Default' : a.last_error ? 'Check' : 'Connected', a.last_error ? 'warn' : 'ok'),
+    () => agentSheet(a, byName(a.name) || {}, refresh)));
+  const linkRows = links.map(k => line(agentIcon({ ...(byName(k.agent) || {}), name: k.agent }, 40), k.agent || 'Linked app',
+    `Linked in its app · ${k.last_used || k.last_check ? `active ${timeAgo(k.last_used || k.last_check)}` : 'waiting for first use'}`,
+    h('button', { class: 'ag-small', type: 'button',
+      onclick: async () => { if (await confirmDialog(`Remove ${k.agent}?`, 'It will no longer be able to message you on Attention.', 'Remove', true)) post('/agents/mcp-revoke', { prefix: k.prefix }, refresh, `${k.agent} removed`); } },
+      'Remove')));
+  const empty = !rows.length && !linkRows.length ? h('p', { class: 'muted small', text: 'Nothing connected yet. Pick one below: it takes about two taps.' }) : null;
+  body.replaceChildren(...[attention, ...rows, ...linkRows, empty].filter(Boolean));
 }
 
-function drawMarket(body, cat, my, refresh) {
-  const connected = new Set([...(my.agents || []).map(a => a.name.toLowerCase()), ...(my.mcp_keys || []).map(k => String(k.agent || '').toLowerCase())]);
-  const groups = cat.groups?.length ? cat.groups : [...new Set((cat.agents || []).map(a => a.group))];
-  body.replaceChildren(...groups.map(g => {
-    const items = (cat.agents || []).filter(a => a.group === g);
-    if (!items.length) return null;
-    return h('div', { class: 'ag-group' },
-      h('h3', { class: 'ag-group-title', text: g }),
-      h('div', { class: 'ag-grid' }, items.map(a => {
-        const on = !a.own && connected.has(a.name.toLowerCase());
-        return h('button', { class: 'ag-card', type: 'button', onclick: () => connectDialog(a, refresh) },
-          agentIcon(a),
-          h('span', { class: 'ag-card-main' },
-            h('span', { class: 'row-title' }, a.name, on ? h('span', { class: 'ag-badge ok', text: 'Connected' }) : null),
-            h('span', { class: 'row-sub', text: a.sub || '' })),
-          icon('chev', 'icon ag-chev'));
-      })));
-  }).filter(Boolean));
+// AgentDetailSheet: test it, make it the default, or remove it.
+function agentSheet(a, c, refresh) {
+  const status = a.last_error ? `Last test failed: ${a.last_error}` : a.last_ok ? `Working · checked ${timeAgo(a.last_ok)}` : 'Not tested yet';
+  const out = h('div');
+  const test = h('button', { class: 'btn wide', type: 'button' }, 'Send a test message');
+  test.onclick = async () => {
+    test.disabled = true; test.textContent = 'Testing…';
+    try {
+      const r = await request('/agents/test', { method: 'POST', body: { id: a.id } });
+      out.replaceChildren(r?.ok ? h('div', { class: 'ag-reply' }, h('p', { class: 'muted small', text: `${a.name} said` }), h('p', { text: r.reply || '(empty reply)' }))
+        : h('p', { class: 'warn small', text: r?.message || 'The test failed.' }));
+    } catch (e) { out.replaceChildren(h('p', { class: 'warn small', text: e.message || explain(e) })); }
+    test.disabled = false; test.textContent = 'Send a test message';
+    refresh();
+  };
+  const body = h('div', { class: 'ag-connect' },
+    h('div', { class: 'ag-connect-head' }, agentIcon({ ...c, name: a.name }, 52),
+      h('div', {}, h('p', { class: 'row-title', text: a.name }), h('p', { class: `small ${a.last_error ? 'warn' : 'muted'}`, text: [a.kind === 'webhook' ? 'Webhook' : (a.model || 'API'), status].join(' · ') }))),
+    h('p', { class: 'muted small', text: `Say “${a.name}, …” in Chat or on your Nano.` }),
+    test, out,
+    h('button', { class: 'btn ghost wide', type: 'button', onclick: e => { e.currentTarget.closest('dialog')?.__done(null); setDefault(a.default ? null : a.id, refresh); } },
+      a.default ? 'Stop answering by default' : 'Answer everything by default'),
+    h('button', { class: 'btn ghost danger-text wide', type: 'button', onclick: async e => {
+      const dlg = e.currentTarget.closest('dialog');
+      if (await confirmDialog(`Remove ${a.name}?`, 'Its key is deleted from Attention. You can connect it again any time.', 'Remove', true)) { dlg?.__done(null); post('/agents/delete', { id: a.id }, refresh, `${a.name} removed`); }
+    } }, `Remove ${a.name}`));
+  modal({ title: a.name, body, className: 'ag-dialog' });
 }
 
 async function post(path, body, refresh, ok) {
@@ -130,16 +145,6 @@ async function post(path, body, refresh, ok) {
 }
 
 const setDefault = (id, refresh) => post('/agents/default', { id: id || '' }, refresh, id ? 'Default agent set' : 'Attention answers by default again');
-
-async function testAgent(a, btn, refresh) {
-  btn.disabled = true; btn.textContent = 'Testing…';
-  try {
-    const r = await request('/agents/test', { method: 'POST', body: { id: a.id } });
-    if (r?.ok) modal({ title: `${a.name} said`, body: h('p', { text: r.reply || '(empty reply)' }), actions: [{ label: 'OK', value: true }] });
-    else toast(r?.message || 'The test failed.');
-  } catch (e) { toast(e.message || explain(e)); }
-  refresh();
-}
 
 // ---------- connect ----------
 function step(n, title, sub, ...content) {
