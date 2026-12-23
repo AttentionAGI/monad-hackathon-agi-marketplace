@@ -18,6 +18,17 @@
   //  - iPhone app: hand it straight to the app's sign-in sheet (attention://).
   (function () {
     var query = location.search;
+    //  - iMessage line (no app, no web app): the sign-in was started from the connect link in a text. Its state starts
+    //    with "im_"; Attention's server finishes it and shows the next step.
+    try {
+      if ((new URLSearchParams(query).get('state') || '').indexOf('im_') === 0) {
+        document.getElementById('title').textContent = 'Connecting…';
+        document.getElementById('sub').textContent = 'One moment.';
+        document.getElementById('go').style.display = 'none';
+        location.replace('https://api.attentionai.dev/oauth/callback' + query);
+        return;
+      }
+    } catch (e) {}
     var web = false;
     try { var t = Number(localStorage.getItem('attention.oauth.pending')); web = t > 0 && Date.now() - t < 15 * 60 * 1000; } catch (e) {}
     var opener = null;
